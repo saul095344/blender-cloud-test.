@@ -1,0 +1,90 @@
+name: ChronicleX render (manual)
+
+# MANUAL ONLY: press "Run workflow" in the Actions tab. There is deliberately no push/schedule trigger.
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: "Scene id (defined in chroniclex/scenes/antikythera.py)"
+        required: true
+        default: "antikythera_01"
+      preview:
+        description: "Preview quality (540x960). Untick for the 1080x1920 final."
+        type: boolean
+        default: true
+
+# Needed to push preview.png + log.txt to the 'renders' branch (and nothing else).
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Unpack ChronicleX system (chroniclex_system.zip)
+        run: |
+          set -euo pipefail
+          if [ -f chroniclex_system.zip ]; then
+            echo "Extracting chroniclex_system.zip into the repository root"
+            if [ -d backup ]; then
+              # never touch an existing backup/ folder
+              unzip -oq chroniclex_system.zip -x 'backup/*'
+            else
+              unzip -oq chroniclex_system.zip
+            fi
+          else
+            echo "No chroniclex_system.zip found; using files already in the repository"
+          fi
+          for p in chroniclex/__init__.py chroniclex/scenes/antikythera.py chroniclex/environments/underwater.py \
+                   render_scene.py scripts/check_blender_compat.py scripts/publish_renders.sh; do
+            test -s "$p" || { echo "::error::Missing required file: $p (upload chroniclex_system.zip or the extracted files to the repo root)"; exit 1; }
+          done
+          ls -la . chroniclex scripts
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes blender
+          blender --version | head -n 2
+
+      - name: Check Blender version and API compatibility
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          blender --background --python scripts/check_blender_compat.py -- "${{ inputs.scene }}" 2>&1 | tee out/compat_log.txt
+          grep -q COMPAT_OK out/compat_log.txt || { echo "::error::Blender compatibility check failed (see log above)"; exit 1; }
+
+      - name: Render scene
+        run: |
+          set -euo pipefail
+          ARGS="--scene ${{ inputs.scene }} --out out"
+          if [ "${{ inputs.preview }}" = "true" ]; then ARGS="$ARGS --preview"; fi
+          { blender --version | head -n 1; echo "cores: $(nproc)"; free -m | head -n 2; echo; cat out/compat_log.txt | grep -v '^$'; echo; } > out/render_log.txt 2>&1
+          blender --background --python render_scene.py -- $ARGS 2>&1 | tee -a out/render_log.txt
+          test -s "out/${{ inputs.scene }}.png"        || { echo "::error::PNG missing or empty"; exit 1; }
+          test -s "out/${{ inputs.scene }}.blend"      || { echo "::error::.blend missing or empty"; exit 1; }
+          test -s "out/${{ inputs.scene }}_meta.json"  || { echo "::error::meta json missing"; exit 1; }
+          ls -la out
+
+      - name: Upload render and Blender project (artifacts, 7 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chroniclex-${{ inputs.scene }}
+          path: out/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Publish preview + log to the renders branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCENE: ${{ inputs.scene }}
+        run: |
+          test -f scripts/publish_renders.sh || { echo "publish script missing"; exit 1; }
+          [ -f out/render_log.txt ] || cp out/compat_log.txt out/render_log.txt 2>/dev/null || true
+          bash scripts/publish_renders.sh
