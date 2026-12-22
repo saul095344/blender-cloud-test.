@@ -1,4 +1,4 @@
-name: Render medieval village
+name: Render ChronicleX cinematic scene
 
 on:
   workflow_dispatch:
@@ -19,14 +19,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes blender
 
-      - name: Render village and save project
-        run: blender --background --python village.py
+      - name: Render cinematic scene and save project
+        run: |
+          set -euo pipefail
+          blender --background --python cinematic_scene.py
+          test -s chroniclex_cinematic_test.png
+          test -s chroniclex_cinematic_test.blend
 
       - name: Upload render and Blender project
         uses: actions/upload-artifact@v4
         with:
-          name: medieval-village-render
+          name: chroniclex-cinematic-test
           path: |
-            village.png
-            village.blend
+            chroniclex_cinematic_test.png
+            chroniclex_cinematic_test.blend
           if-no-files-found: error
