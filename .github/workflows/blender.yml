@@ -1,0 +1,32 @@
+name: Render medieval village
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes blender
+
+      - name: Render village and save project
+        run: blender --background --python village.py
+
+      - name: Upload render and Blender project
+        uses: actions/upload-artifact@v4
+        with:
+          name: medieval-village-render
+          path: |
+            village.png
+            village.blend
+          if-no-files-found: error
