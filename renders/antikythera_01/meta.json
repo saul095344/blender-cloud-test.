@@ -4,9 +4,9 @@
     540,
     960
   ],
-  "samples": 48,
-  "build_seconds": 0.9,
-  "render_seconds": 60.3,
+  "samples": 64,
+  "build_seconds": 2.9,
+  "render_seconds": 146.7,
   "scene": {
     "id": "antikythera_01",
     "title": "Shipwreck underwater",
@@ -40,6 +40,12 @@
       "in_safe_band": true
     },
     {
+      "name": "fish shoal",
+      "x": 0.509,
+      "y_px": 876,
+      "in_safe_band": true
+    },
+    {
       "name": "stern post",
       "x": 0.181,
       "y_px": 1044,
@@ -55,9 +61,11 @@
     "lens": 22
   },
   "blender": "5.0.1",
-  "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
+  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
   "view_transform": "AgX",
   "look": "AgX - Punchy",
   "denoiser": "",
-  "cycles_samples": 48
+  "use_denoising": true,
+  "exposure": -0.44999998807907104,
+  "cycles_samples": 64
 }
