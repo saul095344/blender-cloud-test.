@@ -1,0 +1,50 @@
+name: ChronicleX animation benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out ChronicleX
+        uses: actions/checkout@v4
+
+      - name: Set up Blender 5.3.1 pip-bpy
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-render.txt
+
+      - name: Install Blender libraries, FFmpeg and offline speech
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes libegl1 libgl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 ffmpeg espeak-ng fonts-dejavu-core
+          python -m pip install --requirement requirements-render.txt
+          python -c "import bpy, _cycles; print('Blender', bpy.app.version_string, 'OpenImageDenoise', bool(getattr(_cycles, 'with_openimagedenoise', False)))"
+
+      - name: Render animated two-character preview and final benchmark
+        run: |
+          set -euo pipefail
+          CHRONICLEX_OUT="$GITHUB_WORKSPACE/out/benchmark" python benchmarks/render_animation_benchmark.py
+          python scripts/verify_frames.py --plan out/benchmark/preview_plan.json --frames out/benchmark/preview_frames
+          python scripts/verify_frames.py --plan out/benchmark/production.json --frames out/benchmark/final_frames
+          test -s out/benchmark/chroniclex-benchmark-preview.mp4
+          test -s out/benchmark/chroniclex-animation-benchmark.mp4
+          test -s out/benchmark/animation_benchmark.blend
+          test -s out/benchmark/contact-sheet.jpg
+
+      - name: Upload preview, final MP4 and inspectable scene assets
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chroniclex-animation-benchmark
+          path: out/benchmark/
+          retention-days: 14
+          if-no-files-found: warn
