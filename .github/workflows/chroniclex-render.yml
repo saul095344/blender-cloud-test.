@@ -12,6 +12,13 @@ on:
         description: "Preview quality (540x960). Untick for the 1080x1920 final."
         type: boolean
         default: true
+      blender_source:
+        description: "pip-bpy = Blender 5.3.1 as a Python module, includes the OpenImageDenoise denoiser (default). apt = Ubuntu's Blender 5.0.1 package, which has NO denoiser (noisy)."
+        type: choice
+        options:
+          - pip-bpy
+          - apt
+        default: pip-bpy
 
 # Needed to push preview.png + log.txt to the 'renders' branch (and nothing else).
 permissions:
@@ -45,17 +52,36 @@ jobs:
           done
           ls -la . chroniclex scripts
 
+      - name: Set up Python 3.13 (pip-bpy only)
+        if: ${{ inputs.blender_source == 'pip-bpy' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
       - name: Install Blender
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes blender
-          blender --version | head -n 2
+          set -euo pipefail
+          if [ "${{ inputs.blender_source }}" = "pip-bpy" ]; then
+            sudo apt-get update
+            sudo apt-get install --yes libegl1 libgl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 || true
+            python -m pip install --upgrade pip
+            python -m pip install "bpy==5.3.1"
+            python -c "import bpy; print('bpy', bpy.app.version_string)"
+          else
+            sudo apt-get update
+            sudo apt-get install --yes blender
+            blender --version | head -n 2
+          fi
 
       - name: Check Blender version and API compatibility
         run: |
           set -euo pipefail
           mkdir -p out
-          blender --background --python scripts/check_blender_compat.py -- "${{ inputs.scene }}" 2>&1 | tee out/compat_log.txt
+          if [ "${{ inputs.blender_source }}" = "pip-bpy" ]; then
+            python scripts/check_blender_compat.py "${{ inputs.scene }}" 2>&1 | tee out/compat_log.txt
+          else
+            blender --background --python scripts/check_blender_compat.py -- "${{ inputs.scene }}" 2>&1 | tee out/compat_log.txt
+          fi
           grep -q COMPAT_OK out/compat_log.txt || { echo "::error::Blender compatibility check failed (see log above)"; exit 1; }
 
       - name: Render scene
@@ -63,8 +89,12 @@ jobs:
           set -euo pipefail
           ARGS="--scene ${{ inputs.scene }} --out out"
           if [ "${{ inputs.preview }}" = "true" ]; then ARGS="$ARGS --preview"; fi
-          { blender --version | head -n 1; echo "cores: $(nproc)"; free -m | head -n 2; echo; cat out/compat_log.txt | grep -v '^$'; echo; } > out/render_log.txt 2>&1
-          blender --background --python render_scene.py -- $ARGS 2>&1 | tee -a out/render_log.txt
+          { echo "blender_source: ${{ inputs.blender_source }}"; echo "cores: $(nproc)"; free -m | head -n 2; echo; cat out/compat_log.txt | grep -v '^$'; echo; } > out/render_log.txt 2>&1
+          if [ "${{ inputs.blender_source }}" = "pip-bpy" ]; then
+            python render_scene.py $ARGS 2>&1 | tee -a out/render_log.txt
+          else
+            blender --background --python render_scene.py -- $ARGS 2>&1 | tee -a out/render_log.txt
+          fi
           test -s "out/${{ inputs.scene }}.png"        || { echo "::error::PNG missing or empty"; exit 1; }
           test -s "out/${{ inputs.scene }}.blend"      || { echo "::error::.blend missing or empty"; exit 1; }
           test -s "out/${{ inputs.scene }}_meta.json"  || { echo "::error::meta json missing"; exit 1; }
