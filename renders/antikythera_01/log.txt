@@ -1,22 +1,16 @@
-Blender 5.0.1
+blender_source: pip-bpy
 cores: 4
                total        used        free      shared  buff/cache   available
-Mem:           15983        1550       11729          43        3070       14432
+Mem:           15700        1395       11057          45        3618       14305
 
 /home/runner/work/blender-cloud-test./blender-cloud-test./scripts/check_blender_compat.py:20: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
   m = bpy.data.materials.new("chk"); m.use_nodes = True
-BLENDER_VERSION 5.0.1 (5, 0, 1)
-DENOISERS []
+BLENDER_VERSION 5.3.1 (5, 3, 1)
+OIDN_AVAILABLE True
 VIEW_TRANSFORMS ['NONE']
 COMPAT_OK
-Blender 5.0.1
-Blender quit
 
-00:03.181  cycles           | WARNING CUEW initialization failed: Error opening the library
-02:29.917  render           | Saved: 'out/antikythera_01.png'
-02:29.920  bpy.rna          | WARNING current value '4' matches no enum in 'CyclesRenderSettings', '', 'denoiser'
+00:02.484  cycles           | WARNING CUEW initialization failed: Error opening the library
+01:33.285  render           | Saved: 'out/antikythera_01.png'
 Info: Saved as "antikythera_01.blend"
-RESULT: OK png=out/antikythera_01.png bytes=1080764 build=2.9s render=146.7s
-Blender 5.0.1
-
-Blender quit
+RESULT: OK png=out/antikythera_01.png bytes=701878 build=2.2s render=90.7s

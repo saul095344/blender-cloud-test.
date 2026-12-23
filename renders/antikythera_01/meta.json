@@ -5,8 +5,8 @@
     960
   ],
   "samples": 64,
-  "build_seconds": 2.9,
-  "render_seconds": 146.7,
+  "build_seconds": 2.2,
+  "render_seconds": 90.7,
   "scene": {
     "id": "antikythera_01",
     "title": "Shipwreck underwater",
@@ -23,33 +23,33 @@
   "framing": [
     {
       "name": "hull midship",
-      "x": 0.526,
+      "x": 0.584,
       "y_px": 1054,
       "in_safe_band": true
     },
     {
       "name": "tall starboard ribs",
-      "x": 0.439,
+      "x": 0.307,
       "y_px": 944,
       "in_safe_band": true
     },
     {
       "name": "amphora cluster (spill)",
-      "x": 0.588,
+      "x": 0.779,
       "y_px": 1350,
       "in_safe_band": true
     },
     {
-      "name": "fish shoal",
-      "x": 0.509,
-      "y_px": 876,
+      "name": "fish school (centre)",
+      "x": 0.733,
+      "y_px": 730,
       "in_safe_band": true
     },
     {
       "name": "stern post",
-      "x": 0.181,
+      "x": -0.507,
       "y_px": 1044,
-      "in_safe_band": true
+      "in_safe_band": false
     }
   ],
   "camera": {
@@ -60,12 +60,17 @@
     ],
     "lens": 22
   },
-  "blender": "5.0.1",
-  "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+  "fish": {
+    "count": 9,
+    "centre_depth_m": 6.3
+  },
+  "blender": "5.3.1",
+  "platform": "Linux-7.0.0-1021-aws-x86_64-with-glibc2.43",
   "view_transform": "AgX",
   "look": "AgX - Punchy",
-  "denoiser": "",
+  "denoiser": "OPENIMAGEDENOISE",
   "use_denoising": true,
+  "oidn_available": true,
   "exposure": -0.44999998807907104,
   "cycles_samples": 64
 }
