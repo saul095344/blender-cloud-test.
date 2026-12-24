@@ -29,6 +29,26 @@ OpenImageDenoise when the Blender 5.3.1 pip-bpy build reports that it is availab
 it is absent, the logs warn that renders are not denoised. The final artifact is
 retained for 14 days; batch and plan artifacts are retained for 7 days.
 
+### Animation benchmark performance and retry behavior
+
+The previous benchmark rendered 238 frames twice: first at 540 x 960, then again at
+1080 x 1920 with 16 Cycles samples. Its first Actions attempt hit the 180-minute job
+timeout; a later attempt was cancelled while the full-resolution pass was still
+progressing at roughly 22.5 seconds per frame. The bottleneck was repeated CPU
+path-tracing at delivery resolution, not a stuck frame.
+
+The revised benchmark builds one 720 x 1280 source render at 12 fps and four Cycles
+samples with denoising, then splits its 5-10 second timeline into independent 24-frame
+jobs. FFmpeg derives both delivery sizes and interpolates to 30 fps from that one render.
+Each batch has its own 30-minute timeout and artifact; a failed-job rerun restores that
+batch's earlier frames and skips completed ones. The old measured rates establish why
+the approach changed; the new Actions run must be used to measure actual end-to-end
+time and visually validate the final render.
+
+To run it, open **Actions** → **ChronicleX animation benchmark** → **Run workflow**.
+When the run succeeds, download the `chroniclex-animation-benchmark` artifact for the
+preview, final MP4, contact sheet, captions, metadata, and `.blend` project.
+
 ## Start a production
 
 1. Add narration as WAV, MP3, M4A, AAC, FLAC, or OGG in the repository. Add an optional

@@ -24,16 +24,20 @@ def main():
     audio = next((stream for stream in metadata.get("streams", []) if stream["codec_type"] == "audio"), None)
     if video is None or audio is None:
         raise ValueError("The final MP4 must contain both video and narration audio.")
-    if (int(video["width"]), int(video["height"])) != (int(plan["width"]), int(plan["height"])):
+    expected_width = int(plan.get("output_width", plan["width"]))
+    expected_height = int(plan.get("output_height", plan["height"]))
+    if (int(video["width"]), int(video["height"])) != (expected_width, expected_height):
         raise ValueError("Final video resolution does not match the production plan.")
     rate = video.get("avg_frame_rate") or video["r_frame_rate"]
     numerator, denominator = map(int, rate.split("/"))
     actual_fps = numerator / denominator
-    if abs(actual_fps - int(plan["fps"])) > 0.01:
-        raise ValueError(f"Expected {plan['fps']} fps but received {actual_fps:.3f}.")
-    if int(video.get("nb_read_frames", -1)) != int(plan["frame_count"]):
+    expected_fps = int(plan.get("output_fps", plan["fps"]))
+    if abs(actual_fps - expected_fps) > 0.01:
+        raise ValueError(f"Expected {expected_fps} fps but received {actual_fps:.3f}.")
+    expected_frames = int(plan.get("output_frame_count", plan["frame_count"]))
+    if int(video.get("nb_read_frames", -1)) != expected_frames:
         raise ValueError(
-            f"Expected {plan['frame_count']} frames but read {video.get('nb_read_frames', 'unknown')}."
+            f"Expected {expected_frames} frames but read {video.get('nb_read_frames', 'unknown')}."
         )
     duration = float(metadata["format"]["duration"])
     tolerance = 1.0 / int(plan["fps"]) + 0.08

@@ -1,10 +1,48 @@
-"""Face/emotion presets for 2D stick characters (parameters consumed by characters.py)."""
+"""Reusable facial acting presets for animated ChronicleX characters."""
+
 EXPRESSIONS = {
-    # eye_open 0..1, pupil (dx,dy) in eye units, brow_l/brow_r = (raise, tilt), mouth = (width, curve, open)
-    "neutral":  dict(eye_open=1.0, pupil=(0, 0),   brow_l=(0.0, 0.0),  brow_r=(0.0, 0.0),   mouth=(0.5, 0.0, 0.0)),
-    "awe":      dict(eye_open=1.3, pupil=(0, 0.2), brow_l=(0.5, 0.2),  brow_r=(0.5, -0.2),  mouth=(0.35, 0.0, 0.5)),
-    "surprise": dict(eye_open=1.4, pupil=(0, 0),   brow_l=(0.7, 0.0),  brow_r=(0.7, 0.0),   mouth=(0.3, 0.0, 0.8)),
-    "concern":  dict(eye_open=0.9, pupil=(0, -0.1),brow_l=(0.2, 0.5),  brow_r=(0.2, -0.5),  mouth=(0.45, -0.3, 0.0)),
-    "curious":  dict(eye_open=1.1, pupil=(0.3, 0), brow_l=(0.6, 0.0),  brow_r=(0.1, -0.2),  mouth=(0.4, 0.1, 0.0)),
-    "joy":      dict(eye_open=0.8, pupil=(0, 0),   brow_l=(0.3, 0.0),  brow_r=(0.3, 0.0),   mouth=(0.7, 0.8, 0.3)),
+    "neutral": {
+        "eye_open": 1.0, "brow_raise": 0.0, "brow_tilt": 0.0,
+        "gaze": (0.0, 0.0), "mouth": "flat",
+    },
+    "surprise": {
+        "eye_open": 1.24, "brow_raise": 0.20, "brow_tilt": 0.0,
+        "gaze": (0.0, 0.04), "mouth": "surprise",
+    },
+    "confusion": {
+        "eye_open": 1.02, "brow_raise": 0.10, "brow_tilt": 0.24,
+        "gaze": (0.10, 0.0), "mouth": "worry",
+    },
+    "fear": {
+        "eye_open": 1.18, "brow_raise": 0.23, "brow_tilt": -0.22,
+        "gaze": (0.08, 0.03), "mouth": "fear",
+    },
+    "curiosity": {
+        "eye_open": 1.12, "brow_raise": 0.11, "brow_tilt": 0.12,
+        "gaze": (0.12, 0.0), "mouth": "smile",
+    },
+    "excitement": {
+        "eye_open": 1.10, "brow_raise": 0.18, "brow_tilt": 0.0,
+        "gaze": (0.0, 0.02), "mouth": "grin",
+    },
+    "suspicion": {
+        "eye_open": 0.82, "brow_raise": 0.04, "brow_tilt": -0.24,
+        "gaze": (0.18, -0.015), "mouth": "flat",
+    },
+    "frustration": {
+        "eye_open": 0.82, "brow_raise": -0.03, "brow_tilt": 0.28,
+        "gaze": (0.0, -0.015), "mouth": "frown",
+    },
+    "determination": {
+        "eye_open": 0.90, "brow_raise": -0.02, "brow_tilt": -0.10,
+        "gaze": (0.0, 0.0), "mouth": "flat",
+    },
+    "relief": {
+        "eye_open": 0.76, "brow_raise": 0.03, "brow_tilt": 0.06,
+        "gaze": (0.0, -0.02), "mouth": "smile",
+    },
+    "shock": {
+        "eye_open": 1.28, "brow_raise": 0.25, "brow_tilt": 0.0,
+        "gaze": (0.0, 0.04), "mouth": "shock",
+    },
 }

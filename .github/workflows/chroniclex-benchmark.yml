@@ -7,44 +7,174 @@ permissions:
   contents: read
 
 jobs:
-  benchmark:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - name: Check out ChronicleX
         uses: actions/checkout@v4
 
-      - name: Set up Blender 5.3.1 pip-bpy
+      - name: Install FFmpeg and offline speech
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg espeak-ng
+
+      - name: Prepare one timed, reusable animation render
+        id: plan
+        env:
+          CHRONICLEX_OUT: ${{ github.workspace }}/out/benchmark
+        run: |
+          set -euo pipefail
+          python3 benchmarks/render_animation_benchmark.py
+          echo "matrix=$(cat out/benchmark/matrix.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload plan and benchmark narration
+        uses: actions/upload-artifact@v4
+        with:
+          name: chroniclex-benchmark-plan
+          path: out/benchmark/
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: error
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Check out ChronicleX
+        uses: actions/checkout@v4
+
+      - name: Download shared benchmark plan
+        uses: actions/download-artifact@v4
+        with:
+          name: chroniclex-benchmark-plan
+          path: out/benchmark
+
+      - name: Restore this batch from an earlier attempt when available
+        uses: actions/download-artifact@v4
+        with:
+          name: chroniclex-benchmark-batch-${{ matrix.batch }}
+          path: out/frames/batch-${{ matrix.batch }}
+          if-no-artifact-found: ignore
+
+      - name: Set up Blender 5.3.1 pip-bpy and OpenImageDenoise
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: requirements-render.txt
 
-      - name: Install Blender libraries, FFmpeg and offline speech
+      - name: Install CPU render libraries and Blender
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install --yes libegl1 libgl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 ffmpeg espeak-ng fonts-dejavu-core
+          sudo apt-get install --yes libegl1 libgl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3
           python -m pip install --requirement requirements-render.txt
           python -c "import bpy, _cycles; print('Blender', bpy.app.version_string, 'OpenImageDenoise', bool(getattr(_cycles, 'with_openimagedenoise', False)))"
+          echo "Available CPU cores: $(nproc)"
+          free -h
 
-      - name: Render animated two-character preview and final benchmark
+      - name: Render assigned 24-frame batch with progress and resume
+        env:
+          BATCH_INDEX: ${{ matrix.batch }}
+          START_FRAME: ${{ matrix.start }}
+          END_FRAME: ${{ matrix.end }}
         run: |
           set -euo pipefail
-          CHRONICLEX_OUT="$GITHUB_WORKSPACE/out/benchmark" python benchmarks/render_animation_benchmark.py
-          python scripts/verify_frames.py --plan out/benchmark/preview_plan.json --frames out/benchmark/preview_frames
-          python scripts/verify_frames.py --plan out/benchmark/production.json --frames out/benchmark/final_frames
-          test -s out/benchmark/chroniclex-benchmark-preview.mp4
-          test -s out/benchmark/chroniclex-animation-benchmark.mp4
-          test -s out/benchmark/animation_benchmark.blend
-          test -s out/benchmark/contact-sheet.jpg
+          mkdir -p "out/frames/batch-${BATCH_INDEX}"
+          ARGS=(
+            --plan out/benchmark/production.json \
+            --out "out/frames/batch-${BATCH_INDEX}" \
+            --start-frame "$START_FRAME" \
+            --end-frame "$END_FRAME" \
+            --samples 4 \
+            --threads 2 \
+            --resume
+          )
+          if [ "$BATCH_INDEX" = "0" ]; then ARGS+=(--save-blend --smoke-check); fi
+          python render_animation.py "${ARGS[@]}"
+          python scripts/verify_frames.py \
+            --plan out/benchmark/production.json \
+            --frames "out/frames/batch-${BATCH_INDEX}" \
+            --start-frame "$START_FRAME" \
+            --end-frame "$END_FRAME"
+
+      - name: Preserve completed or partial batch frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chroniclex-benchmark-batch-${{ matrix.batch }}
+          path: out/frames/batch-${{ matrix.batch }}/
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: warn
+
+  assemble:
+    needs: [plan, render]
+    if: ${{ needs.render.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out ChronicleX
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg and caption fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg fonts-dejavu-core
+
+      - name: Download plan and all rendered frame batches
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chroniclex-benchmark-*
+          path: out/artifacts
+          merge-multiple: false
+
+      - name: Collect source frames and plan
+        run: |
+          set -euo pipefail
+          mkdir -p out/benchmark/frames out/benchmark/final
+          cp out/artifacts/chroniclex-benchmark-plan/production.json out/benchmark/production.json
+          cp out/artifacts/chroniclex-benchmark-plan/captions.srt out/benchmark/captions.srt
+          cp out/artifacts/chroniclex-benchmark-plan/benchmark-metadata.json out/benchmark/benchmark-metadata.json
+          cp out/artifacts/chroniclex-benchmark-plan/benchmark_narration.wav out/benchmark/benchmark_narration.wav
+          for batch_dir in out/artifacts/chroniclex-benchmark-batch-*/; do
+            test -d "$batch_dir"
+            find "$batch_dir" -maxdepth 1 -type f -name 'frame_*.jpg' -exec cp '{}' out/benchmark/frames/ \;
+            find "$batch_dir" -maxdepth 1 -type f -name '*.blend' -exec cp '{}' out/benchmark/final/ \;
+          done
+
+      - name: Verify the complete render and assemble both deliverables
+        run: |
+          set -euo pipefail
+          python scripts/verify_frames.py --plan out/benchmark/production.json --frames out/benchmark/frames
+          python scripts/assemble_benchmark.py \
+            --plan out/benchmark/production.json \
+            --frames out/benchmark/frames \
+            --audio out/benchmark/benchmark_narration.wav \
+            --captions out/benchmark/captions.srt \
+            --metadata out/benchmark/benchmark-metadata.json \
+            --out out/benchmark/final
+          python scripts/verify_video.py \
+            --plan out/benchmark/production.json \
+            --video out/benchmark/final/chroniclex-animation-benchmark.mp4
+          cp out/benchmark/production.json out/benchmark/final/
+          cp out/benchmark/captions.srt out/benchmark/final/
 
       - name: Upload preview, final MP4 and inspectable scene assets
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: chroniclex-animation-benchmark
-          path: out/benchmark/
+          path: out/benchmark/final/
           retention-days: 14
+          overwrite: true
           if-no-files-found: warn
