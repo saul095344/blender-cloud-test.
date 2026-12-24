@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a two-character walking, discovery and object-interaction benchmark."""
+"""Prepare a single, batched CPU render for the ChronicleX motion benchmark."""
 
 import json
 import math
@@ -9,135 +9,133 @@ import shutil
 import subprocess
 import sys
 
-import bpy
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from chroniclex.production_scene import build_production
+
 from chroniclex.storyboard import build_plan
 from prepare_production import captions_to_srt
 
 
 NARRATION = (
-    "Two explorers descend to a shipwreck. They uncover an ancient bronze mechanism "
-    "and lift it carefully from the sand."
+    "Two explorers move through a shipwreck. One discovers a bronze mechanism, "
+    "reaches for it, and lifts it as their companion reacts in amazement."
 )
+SOURCE_FPS = 12
+OUTPUT_FPS = 30
+RENDER_SIZE = (720, 1280)
+BENCHMARK_SECONDS = 8.0
+BATCH_FRAMES = 24
 
 
-def command(*args):
+def _run(*args):
     subprocess.run(args, check=True)
 
 
-def get_duration(audio):
-    value = subprocess.check_output(
+def _audio_duration(audio):
+    result = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
          "-of", "default=noprint_wrappers=1:nokey=1", str(audio)],
-        text=True,
+        check=True, capture_output=True, text=True,
     )
-    return float(value.strip())
+    return float(result.stdout.strip())
 
 
-def make_plan(duration, preview=False):
+def build_benchmark_plan(duration):
     words = NARRATION.split()
-    timed = [
-        {"text": word, "start": duration * i / len(words), "end": duration * (i + 1) / len(words)}
-        for i, word in enumerate(words)
+    word_times = [
+        {"text": word, "start": duration * index / len(words), "end": duration * (index + 1) / len(words)}
+        for index, word in enumerate(words)
     ]
-    plan = build_plan(duration, {"text": NARRATION, "words": timed}, None, fps=30,
-                      width=540 if preview else 1080, height=960 if preview else 1920)
-    split = min(max(1, round(duration * 0.53)), duration - 0.1)
+    plan = build_plan(
+        duration, {"text": NARRATION, "words": word_times}, None,
+        fps=SOURCE_FPS, width=RENDER_SIZE[0], height=RENDER_SIZE[1],
+        batch_frames=BATCH_FRAMES,
+    )
+    cut_frame = min(max(1, round(duration * 0.48 * SOURCE_FPS)), plan["frame_count"] - 1)
+    cut_time = cut_frame / SOURCE_FPS
     plan["scenes"] = [
         {
-            "id": "benchmark_wreck",
-            "title": "Explorers approach a wreck",
-            "description": "Two divers walk through a detailed wreck site and turn toward the artifact.",
-            "start": 0.0, "end": split, "start_frame": 1, "end_frame": math.ceil(split * 30),
-            "setting": "underwater", "action": "walk", "emotion": "curious",
+            "id": "benchmark_shipwreck",
+            "title": "Explorers move through a shipwreck",
+            "description": "Two divers walk through a detailed wreck, then turn toward the bronze relic.",
+            "start": 0.0, "end": cut_time,
+            "start_frame": 1, "end_frame": cut_frame,
+            "setting": "underwater", "action": "walk", "emotion": "curiosity",
         },
         {
             "id": "benchmark_discovery",
-            "title": "A diver finds the mechanism",
-            "description": "One diver points, reaches for the bronze mechanism, and reacts with awe.",
-            "start": split, "end": duration,
-            "start_frame": math.floor(split * 30) + 1, "end_frame": plan["frame_count"],
-            "setting": "workshop", "action": "reach", "emotion": "awe",
+            "title": "One explorer lifts the mechanism from the wreck",
+            "description": "The lead diver reaches for the ancient mechanism while their companion reacts in awe.",
+            "start": cut_time, "end": duration,
+            "start_frame": cut_frame + 1, "end_frame": plan["frame_count"],
+            "setting": "underwater", "action": "lift", "emotion": "shock",
         },
     ]
-    plan["render_engine"] = "CYCLES"
-    plan["samples"] = 8 if preview else 16
-    return plan
+    plan.update({
+        "fps": SOURCE_FPS,
+        "render_engine": "CYCLES",
+        "samples": 4,
+        "adaptive_threshold": 0.03,
+        "denoise": True,
+        "output_fps": OUTPUT_FPS,
+        "output_width": 1080,
+        "output_height": 1920,
+        "preview_width": 540,
+        "preview_height": 960,
+        "output_frame_count": math.ceil(duration * OUTPUT_FPS),
+        "batch_frames": BATCH_FRAMES,
+        "benchmark_seconds": BENCHMARK_SECONDS,
+        "animation_method": "12 fps rendered poses; FFmpeg motion interpolation to 30 fps",
+    })
+    batches = []
+    for index, start in enumerate(range(1, plan["frame_count"] + 1, BATCH_FRAMES)):
+        end = min(plan["frame_count"], start + BATCH_FRAMES - 1)
+        batches.append({"batch": index, "start": start, "end": end})
+    plan["batches"] = batches
+    matrix = {"include": batches}
+    metadata = {
+        "duration": duration,
+        "render_fps": SOURCE_FPS,
+        "delivery_fps": OUTPUT_FPS,
+        "render_resolution": list(RENDER_SIZE),
+        "delivery_resolution": [plan["output_width"], plan["output_height"]],
+        "source_frames": plan["frame_count"],
+        "output_frames": plan["output_frame_count"],
+        "samples": plan["samples"],
+        "batch_count": len(batches),
+        "render_engine": plan["render_engine"],
+        "animation_method": plan["animation_method"],
+    }
+    return plan, matrix, metadata
 
 
-def render_pass(plan, frames_dir, blend_path=None):
-    scene = build_production(plan)
-    scene.render.resolution_x = plan["width"]
-    scene.render.resolution_y = plan["height"]
-    scene.render.resolution_percentage = 100
-    scene.cycles.samples = int(plan["samples"])
-    frames_dir.mkdir(parents=True, exist_ok=True)
-    if blend_path:
-        bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
-    for frame in range(1, plan["frame_count"] + 1):
-        scene.frame_set(frame)
-        scene.render.filepath = str(frames_dir / f"frame_{frame:06d}.jpg")
-        bpy.ops.render.render(write_still=True)
-        path = frames_dir / f"frame_{frame:06d}.jpg"
-        if not path.is_file() or path.stat().st_size < 1000:
-            raise RuntimeError(f"Missing benchmark frame: {path}")
+def prepare(output):
+    output.mkdir(parents=True, exist_ok=True)
+    audio = output / "benchmark_narration.wav"
+    speech = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not speech:
+        raise RuntimeError("The benchmark requires espeak-ng for offline narration.")
+    source_audio = output / "benchmark_narration_source.wav"
+    _run(speech, "-v", "en-us", "-s", "185", "-w", str(source_audio), NARRATION)
+    duration = min(BENCHMARK_SECONDS, _audio_duration(source_audio))
+    _run("ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(source_audio),
+         "-t", f"{duration:.6f}", "-c:a", "pcm_s16le", str(audio))
+    source_audio.unlink()
+    plan, matrix, metadata = build_benchmark_plan(duration)
+    (output / "production.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
+    (output / "matrix.json").write_text(json.dumps(matrix), encoding="utf-8")
+    (output / "captions.srt").write_text(captions_to_srt(plan["captions"]), encoding="utf-8")
+    (output / "benchmark-metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    print(
+        f"BENCHMARK_PLAN_OK duration={duration:.3f}s source_frames={plan['frame_count']} "
+        f"batches={len(plan['batches'])} source_size={RENDER_SIZE[0]}x{RENDER_SIZE[1]} samples={plan['samples']}",
+        flush=True,
+    )
 
 
 def main():
     output = Path(os.environ.get("CHRONICLEX_OUT", ROOT / "out" / "benchmark")).resolve()
-    output.mkdir(parents=True, exist_ok=True)
-    audio = output / "benchmark_narration.wav"
-    voice = shutil.which("espeak-ng") or shutil.which("espeak")
-    if not voice:
-        raise RuntimeError("The benchmark requires espeak-ng to generate its offline narration.")
-    command(voice, "-v", "en-us", "-s", "145", "-w", str(audio), NARRATION)
-    duration = get_duration(audio)
-
-    preview_plan = make_plan(duration, preview=True)
-    (output / "preview_plan.json").write_text(json.dumps(preview_plan, indent=2), encoding="utf-8")
-    (output / "preview_captions.srt").write_text(captions_to_srt(preview_plan["captions"]), encoding="utf-8")
-    render_pass(preview_plan, output / "preview_frames")
-    command(
-        sys.executable, str(ROOT / "scripts" / "assemble_video.py"),
-        "--plan", str(output / "preview_plan.json"), "--frames", str(output / "preview_frames"),
-        "--audio", str(audio), "--captions", str(output / "preview_captions.srt"),
-        "--caption-mode", "burn", "--out", str(output / "chroniclex-benchmark-preview.mp4"),
-    )
-
-    final_plan = make_plan(duration)
-    (output / "production.json").write_text(json.dumps(final_plan, indent=2), encoding="utf-8")
-    (output / "captions.srt").write_text(captions_to_srt(final_plan["captions"]), encoding="utf-8")
-    render_pass(final_plan, output / "final_frames", output / "animation_benchmark.blend")
-    command(
-        sys.executable, str(ROOT / "scripts" / "assemble_video.py"),
-        "--plan", str(output / "production.json"), "--frames", str(output / "final_frames"),
-        "--audio", str(audio), "--captions", str(output / "captions.srt"),
-        "--caption-mode", "both", "--out", str(output / "chroniclex-animation-benchmark.mp4"),
-    )
-    command(
-        sys.executable, str(ROOT / "scripts" / "verify_video.py"),
-        "--plan", str(output / "production.json"),
-        "--video", str(output / "chroniclex-animation-benchmark.mp4"),
-    )
-    command(
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "warning",
-        "-i", str(output / "chroniclex-animation-benchmark.mp4"),
-        "-vf", "fps=1/1,scale=270:480,tile=4x2",
-        "-frames:v", "1", str(output / "contact-sheet.jpg"),
-    )
-    (output / "benchmark-metadata.json").write_text(json.dumps({
-        "duration": duration,
-        "fps": 30,
-        "resolution": [1080, 1920],
-        "frames": final_plan["frame_count"],
-        "scenes": final_plan["scenes"],
-        "engine": "Blender EEVEE Next",
-        "blender": bpy.app.version_string,
-    }, indent=2), encoding="utf-8")
-    print(f"BENCHMARK_OK preview={output / 'chroniclex-benchmark-preview.mp4'} final={output / 'chroniclex-animation-benchmark.mp4'}")
+    prepare(output)
 
 
 if __name__ == "__main__":
