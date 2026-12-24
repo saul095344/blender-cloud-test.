@@ -47,8 +47,12 @@ render times between 2 and 7 minutes. Its first visual inspection exposed a rig-
 transform bug: flat character shapes lost their scale/rotation and joint strokes used
 world coordinates as local coordinates. The rig now updates transforms before parenting,
 keeps limb strokes in joint-local coordinates, and smoke-checks that the head is a flat,
-correctly sized 2D shape. A fresh Actions render is required to validate these visual
-corrections.
+correctly sized 2D shape. The corrected Actions run completed in 8 minutes 47 seconds:
+all 92 source frames rendered across four batches, and the 230-frame 1080 x 1920, 30 fps
+MP4 passed resolution, frame-rate, frame-count, audio-track, and duration checks. The
+final MP4 and contact sheet were inspected; the white outlined characters are visible
+inside the animated underwater wreck set, with walking, reaching, changing expressions,
+fish and bubbles. The delivery resolution is upscaled from 720 x 1280 source frames.
 
 To run it, open **Actions** → **ChronicleX animation benchmark** → **Run workflow**.
 When the run succeeds, download the `chroniclex-animation-benchmark` artifact for the
