@@ -37,7 +37,7 @@ def smoke_check(scene):
     head = bpy.data.objects["ChronicleX explorer 0_head_pivot"]
     if not hero.animation_data or not partner.animation_data or not camera.animation_data or not head.animation_data:
         raise RuntimeError("Character joints and cinematic camera must have actual animation keyframes.")
-    if not any("Fish" in obj.name for obj in bpy.data.objects):
+    if not any("fish" in obj.name.lower() for obj in bpy.data.objects):
         raise RuntimeError("Underwater benchmark scene is missing animated marine life.")
     if not any("kelp" in obj.name.lower() and obj.animation_data for obj in bpy.data.objects):
         raise RuntimeError("Underwater benchmark scene is missing animated kelp.")
