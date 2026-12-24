@@ -23,8 +23,8 @@ def smoke_check(scene):
         "ChronicleX companion 0_root",
         "ChronicleX explorer 0_head_pivot",
         "ChronicleX explorer 0_eyebrow_-1",
-        "ChronicleX explorer 0_mouth_shock",
-        "ChronicleX companion 0_mouth_shock",
+        "ChronicleX explorer 0_mouth_shock_ink",
+        "ChronicleX companion 0_mouth_shock_ink",
         "ChronicleX vertical tracking camera",
         "Shot 1 | warm key",
     )
