@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -58,12 +59,33 @@ jobs:
           name: chroniclex-benchmark-plan
           path: out/benchmark
 
+      - name: Check whether this batch has a partial artifact from an earlier attempt
+        id: previous-batch
+        env:
+          BATCH_INDEX: ${{ matrix.batch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifact_id="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.name == \"chroniclex-benchmark-batch-${BATCH_INDEX}\" and .expired == false) | .id")"
+          if [ -n "$artifact_id" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Restoring prior frames for batch ${BATCH_INDEX}."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "No previous frame artifact exists for batch ${BATCH_INDEX}."
+          fi
+
       - name: Restore this batch from an earlier attempt when available
+        if: ${{ steps.previous-batch.outputs.available == 'true' }}
         uses: actions/download-artifact@v4
         with:
           name: chroniclex-benchmark-batch-${{ matrix.batch }}
           path: out/frames/batch-${{ matrix.batch }}
-          if-no-artifact-found: ignore
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
 
       - name: Set up Blender 5.3.1 pip-bpy and OpenImageDenoise
         uses: actions/setup-python@v5
