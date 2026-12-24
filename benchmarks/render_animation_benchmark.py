@@ -7,12 +7,15 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from chroniclex.storyboard import build_plan
 from prepare_production import captions_to_srt
 
 
-ROOT = Path(__file__).resolve().parents[1]
 NARRATION = (
     "Two explorers move through a shipwreck. One discovers a bronze mechanism, "
     "reaches for it, and lifts it as their companion reacts in amazement."
