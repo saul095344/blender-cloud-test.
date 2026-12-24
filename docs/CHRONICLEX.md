@@ -41,9 +41,14 @@ The revised benchmark builds one 720 x 1280 source render at 12 fps and four Cyc
 samples with denoising, then splits its 5-10 second timeline into independent 24-frame
 jobs. FFmpeg derives both delivery sizes and interpolates to 30 fps from that one render.
 Each batch has its own 30-minute timeout and artifact; a failed-job rerun restores that
-batch's earlier frames and skips completed ones. The old measured rates establish why
-the approach changed; the new Actions run must be used to measure actual end-to-end
-time and visually validate the final render.
+batch's earlier frames and skips completed ones. The first complete revised Actions run
+produced all 92 source frames and both MP4s in about 9 minutes 42 seconds, with batch
+render times between 2 and 7 minutes. Its first visual inspection exposed a rig-parent
+transform bug: flat character shapes lost their scale/rotation and joint strokes used
+world coordinates as local coordinates. The rig now updates transforms before parenting,
+keeps limb strokes in joint-local coordinates, and smoke-checks that the head is a flat,
+correctly sized 2D shape. A fresh Actions render is required to validate these visual
+corrections.
 
 To run it, open **Actions** → **ChronicleX animation benchmark** → **Run workflow**.
 When the run succeeds, download the `chroniclex-animation-benchmark` artifact for the

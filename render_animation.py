@@ -31,14 +31,24 @@ def smoke_check(scene):
     missing = [name for name in required if name not in names]
     if missing:
         raise RuntimeError(f"Character/scene smoke check failed; missing {missing}")
+    head_outline = bpy.data.objects["ChronicleX explorer 0_head_outline"]
+    bpy.context.view_layer.update()
+    if max(head_outline.dimensions.x, head_outline.dimensions.y) > 1.5 or head_outline.dimensions.z > 0.001:
+        raise RuntimeError(
+            "ChronicleX head must remain a small, flat 2D shape; "
+            f"measured dimensions={tuple(round(value, 3) for value in head_outline.dimensions)}."
+        )
     hero = bpy.data.objects["ChronicleX explorer 0_root"]
     partner = bpy.data.objects["ChronicleX companion 0_root"]
     camera = scene.camera
     head = bpy.data.objects["ChronicleX explorer 0_head_pivot"]
     if not hero.animation_data or not partner.animation_data or not camera.animation_data or not head.animation_data:
         raise RuntimeError("Character joints and cinematic camera must have actual animation keyframes.")
-    if not any("fish" in obj.name.lower() for obj in bpy.data.objects):
+    fish = next((obj for obj in bpy.data.objects if "fish" in obj.name.lower()), None)
+    if fish is None:
         raise RuntimeError("Underwater benchmark scene is missing animated marine life.")
+    if not fish.animation_data:
+        raise RuntimeError("Underwater benchmark fish must have animation keyframes.")
     if not any("kelp" in obj.name.lower() and obj.animation_data for obj in bpy.data.objects):
         raise RuntimeError("Underwater benchmark scene is missing animated kelp.")
     if not any("mouth" in obj.name.lower() and obj.animation_data for obj in bpy.data.objects):

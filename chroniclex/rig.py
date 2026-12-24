@@ -40,9 +40,11 @@ def _empty(name, location, parent=None):
 
 
 def _parent_keep_world(obj, parent):
+    bpy.context.view_layer.update()
     world = obj.matrix_world.copy()
     obj.parent = parent
     obj.matrix_world = world
+    bpy.context.view_layer.update()
     return obj
 
 
@@ -66,6 +68,10 @@ def _rod(name, start, end, radius, material, parent=None, vertices=10):
 
 
 def _line(name, points, radius, material, parent=None):
+    if parent is not None:
+        bpy.context.view_layer.update()
+        inverse_parent = parent.matrix_world.inverted()
+        points = [inverse_parent @ Vector(point) for point in points]
     curve = bpy.data.curves.new(name, "CURVE")
     curve.dimensions = "3D"
     curve.resolution_u = 1
@@ -80,7 +86,7 @@ def _line(name, points, radius, material, parent=None):
     bpy.context.scene.collection.objects.link(obj)
     curve.materials.append(material)
     if parent is not None:
-        _parent_keep_world(obj, parent)
+        obj.parent = parent
     return obj
 
 
@@ -124,30 +130,30 @@ class ChronicleCharacter:
         # A soft, tailored tunic sits over a white, ink-edged torso.
         self.parts.extend([
             _ellipse(f"{self.name}_torso_ink", (x, y, z + 1.38 * s),
-                     (0.47 * s, 0.75 * s, 1), self.ink, self.root),
+                     (0.44 * s, 0.70 * s, 1), self.ink, self.root),
             _ellipse(f"{self.name}_white_body", (x, y - 0.012 * s, z + 1.39 * s),
-                     (0.405 * s, 0.70 * s, 1), self.white, self.root),
+                     (0.39 * s, 0.65 * s, 1), self.white, self.root),
             _ellipse(f"{self.name}_coat_body", (x, y - 0.035 * s, z + 1.43 * s),
-                     (0.19 * s, 0.47 * s, 1), self.coat, self.root),
-            _ellipse(f"{self.name}_coat_highlight", (x - 0.035 * s, y - 0.042 * s, z + 1.44 * s),
-                     (0.045 * s, 0.35 * s, 1), self.coat_light, self.root, segments=16),
+                     (0.09 * s, 0.38 * s, 1), self.coat, self.root),
+            _ellipse(f"{self.name}_coat_highlight", (x - 0.025 * s, y - 0.042 * s, z + 1.44 * s),
+                     (0.022 * s, 0.25 * s, 1), self.coat_light, self.root, segments=16),
         ])
         self.parts.append(_line(
             f"{self.name}_collar",
             [(x - 0.18 * s, y - 0.386 * s, z + 1.92 * s),
              (x, y - 0.405 * s, z + 1.68 * s),
              (x + 0.18 * s, y - 0.386 * s, z + 1.92 * s)],
-            0.038 * s, self.ink, self.root,
+            0.024 * s, self.ink, self.root,
         ))
         self.parts.append(_line(
             f"{self.name}_sash",
-            [(x - 0.26 * s, y - 0.373 * s, z + 1.84 * s),
-             (x + 0.18 * s, y - 0.382 * s, z + 0.98 * s)],
-            0.052 * s, self.leather, self.root,
+            [(x - 0.28 * s, y - 0.373 * s, z + 1.15 * s),
+             (x + 0.28 * s, y - 0.382 * s, z + 1.15 * s)],
+            0.025 * s, self.leather, self.root,
         ))
         self.parts.append(_ellipse(
             f"{self.name}_brass_brooch", (x - 0.23 * s, y - 0.405 * s, z + 1.78 * s),
-            (0.07 * s, 0.07 * s, 1), self.accent, self.root, segments=16,
+            (0.045 * s, 0.045 * s, 1), self.accent, self.root, segments=16,
         ))
         self.parts.append(_ellipse(
             f"{self.name}_belt", (x, y - 0.035 * s, z + 0.82 * s),
@@ -183,10 +189,6 @@ class ChronicleCharacter:
             f"{self.name}_white_head", (x, y - 0.045 * s, z + 2.44 * s),
             (0.565 * s, 0.60 * s, 1), self.white, self.head_pivot,
         ))
-        self.parts.append(_ellipse(
-            f"{self.name}_face_light", (x - 0.16 * s, y - 0.337 * s, z + 2.47 * s),
-            (0.22 * s, 0.37 * s, 1), self.skin_light, self.head_pivot, segments=20,
-        ))
         # A small, distinct hair/cap silhouette gives the cast readable identities.
         hair_color = (0.14, 0.07, 0.045) if accessory != "diver" else (0.035, 0.12, 0.15)
         hair = _material(f"{self.name} | hair and headwear", hair_color, roughness=0.82)
@@ -203,12 +205,6 @@ class ChronicleCharacter:
                 f"{self.name}_cap_button", (x + 0.16 * s, y - 0.24 * s, z + 3.02 * s),
                 (0.065 * s, 0.065 * s, 1), self.accent, self.head_pivot, segments=12,
             ))
-        if accessory == "diver":
-            self.parts.append(_ellipse(
-                f"{self.name}_goggle_strap", (x, y - 0.305 * s, z + 2.72 * s),
-                (0.49 * s, 0.035 * s, 1), self.accent, self.head_pivot, segments=20,
-            ))
-
         self.eyes = []
         self.eye_sclera = []
         self.pupils = []
@@ -239,9 +235,9 @@ class ChronicleCharacter:
             )
             brow = _line(
                 f"{self.name}_eyebrow_{side}",
-                [(eye_x - 0.12 * s, y - 0.405 * s, eye_z + 0.20 * s),
-                 (eye_x, y - 0.42 * s, eye_z + 0.24 * s),
-                 (eye_x + 0.12 * s, y - 0.405 * s, eye_z + 0.20 * s)],
+                [(eye_x - 0.12 * s, y - 0.405 * s, eye_z + 0.10 * s),
+                 (eye_x, y - 0.42 * s, eye_z + 0.14 * s),
+                 (eye_x + 0.12 * s, y - 0.405 * s, eye_z + 0.10 * s)],
                 0.037 * s, self.ink, self.head_pivot,
             )
             self.eyes.append(socket)
@@ -312,20 +308,24 @@ class ChronicleCharacter:
             shoulder = _empty(f"{self.name}_shoulder_{side}", shoulder_location, self.root)
             elbow = _empty(f"{self.name}_elbow_{side}", elbow_location, shoulder)
             _rod(f"{self.name}_arm_outline_{side}", shoulder_location, elbow_location,
-                 0.115 * s, self.ink, shoulder)
+                 0.067 * s, self.ink, shoulder)
             _rod(f"{self.name}_arm_white_{side}",
                  (shoulder_location[0], y - 0.026 * s, shoulder_location[2]),
                  (elbow_location[0], y - 0.026 * s, elbow_location[2]),
-                 0.075 * s, self.white, shoulder)
+                 0.041 * s, self.white, shoulder)
             _rod(f"{self.name}_forearm_outline_{side}", elbow_location, wrist_location,
-                 0.095 * s, self.ink, elbow)
+                 0.062 * s, self.ink, elbow)
             _rod(f"{self.name}_forearm_white_{side}",
                  (elbow_location[0], y - 0.026 * s, elbow_location[2]),
                  (wrist_location[0], y - 0.026 * s, wrist_location[2]),
-                 0.061 * s, self.white, elbow)
+                 0.038 * s, self.white, elbow)
+            _ellipse(
+                f"{self.name}_hand_outline_{side}", wrist_location,
+                (0.13 * s, 0.12 * s, 1), self.ink, elbow, segments=18,
+            )
             hand = _ellipse(
                 f"{self.name}_hand_{side}", wrist_location,
-                (0.14 * s, 0.13 * s, 1), self.white, elbow, segments=18,
+                (0.10 * s, 0.09 * s, 1), self.white, elbow, segments=18,
             )
             thumb = _ellipse(
                 f"{self.name}_thumb_{side}",
@@ -345,17 +345,17 @@ class ChronicleCharacter:
             hip = _empty(f"{self.name}_hip_{side}", hip_location, self.root)
             knee = _empty(f"{self.name}_knee_{side}", knee_location, hip)
             _rod(f"{self.name}_thigh_outline_{side}", hip_location, knee_location,
-                 0.105 * s, self.ink, hip)
+                 0.066 * s, self.ink, hip)
             _rod(f"{self.name}_thigh_white_{side}",
                  (hip_location[0], y - 0.026 * s, hip_location[2]),
                  (knee_location[0], y - 0.026 * s, knee_location[2]),
-                 0.066 * s, self.white, hip)
+                 0.041 * s, self.white, hip)
             _rod(f"{self.name}_shin_outline_{side}", knee_location, foot_location,
-                 0.09 * s, self.ink, knee)
+                 0.061 * s, self.ink, knee)
             _rod(f"{self.name}_shin_white_{side}",
                  (knee_location[0], y - 0.026 * s, knee_location[2]),
                  (foot_location[0], y - 0.026 * s, foot_location[2]),
-                 0.055 * s, self.white, knee)
+                 0.037 * s, self.white, knee)
             shoe = _ellipse(
                 f"{self.name}_shoe_{side}", (x + side * 0.30 * s, y - 0.14 * s, z + 0.06 * s),
                 (0.22 * s, 0.095 * s, 1), self.ink, knee, segments=18,

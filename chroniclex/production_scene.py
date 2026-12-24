@@ -287,7 +287,7 @@ def build_production(plan):
             _look_at(light, target)
 
         artifact = props.gear(
-            f"Featured historical artifact {index}", (cx - 0.05, -1.05, 0.97), 20, 0.72, 0.12, bronze,
+            f"Featured historical artifact {index}", (cx - 0.05, -1.05, 0.32), 20, 0.32, 0.06, bronze,
         )
         artifact.rotation_euler[0] = math.pi / 2
         artifact.rotation_euler[2] = rng.uniform(-0.2, 0.2)
